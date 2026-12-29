@@ -262,6 +262,27 @@ export class ChessController {
     return moves.some((m) => m.to === to && Boolean(m.promotion));
   }
 
+  public findLegalMove(from: Square, to: Square): Move | null {
+    const moves = this.getLegalMovesFrom(from);
+    const direct = moves.find((m) => m.to === to);
+    if (direct) return direct;
+
+    if (from === 'e1' && to === 'h1') {
+      return moves.find((m) => m.piece === 'k' && m.flags.includes('k')) ?? null;
+    }
+    if (from === 'e1' && to === 'a1') {
+      return moves.find((m) => m.piece === 'k' && m.flags.includes('q')) ?? null;
+    }
+    if (from === 'e8' && to === 'h8') {
+      return moves.find((m) => m.piece === 'k' && m.flags.includes('k')) ?? null;
+    }
+    if (from === 'e8' && to === 'a8') {
+      return moves.find((m) => m.piece === 'k' && m.flags.includes('q')) ?? null;
+    }
+
+    return null;
+  }
+
   public makeMove(
     from: Square,
     to: Square,
@@ -270,11 +291,14 @@ export class ChessController {
   ): { move: Move; record: MoveRecord; gameOver: GameOverState | null } | null {
     if (this.isGameOver()) return null;
 
+    const resolved = this.findLegalMove(from, to);
+    if (!resolved) return null;
+
     let executed: Move;
     try {
       executed = this.chess.move({
-        from,
-        to,
+        from: resolved.from,
+        to: resolved.to,
         ...(promotion ? { promotion } : {}),
       });
     } catch {

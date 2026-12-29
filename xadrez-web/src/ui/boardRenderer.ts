@@ -117,19 +117,26 @@ export class BoardRenderer {
     }
   }
 
-  public getSquareFromPoint(clientX: number, clientY: number, flipped: boolean): Square | null {
+  public getSquareFromPoint(
+    clientX: number,
+    clientY: number,
+    flipped: boolean,
+    edgeTolerancePx = 0,
+  ): Square | null {
     const rect = this.boardEl.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return null;
     if (
-      clientX < rect.left ||
-      clientX >= rect.right ||
-      clientY < rect.top ||
-      clientY >= rect.bottom
+      clientX < rect.left - edgeTolerancePx ||
+      clientX >= rect.right + edgeTolerancePx ||
+      clientY < rect.top - edgeTolerancePx ||
+      clientY >= rect.bottom + edgeTolerancePx
     ) {
       return null;
     }
-    const relX = (clientX - rect.left) / rect.width;
-    const relY = (clientY - rect.top) / rect.height;
+    const clampedX = Math.min(rect.right - 0.001, Math.max(rect.left, clientX));
+    const clampedY = Math.min(rect.bottom - 0.001, Math.max(rect.top, clientY));
+    const relX = (clampedX - rect.left) / rect.width;
+    const relY = (clampedY - rect.top) / rect.height;
     const colIdx = Math.min(7, Math.max(0, Math.floor(relX * 8)));
     const rowIdx = Math.min(7, Math.max(0, Math.floor(relY * 8)));
     const r = flipped ? 7 - rowIdx : rowIdx;
@@ -156,9 +163,15 @@ export class BoardRenderer {
     const chess = new Chess(view.fen);
     const matrix = chess.board();
     const legalMap = new Map<Square, Move>();
+    const castleRookSquares = new Set<Square>();
     if (view.showLegalMoves) {
       for (const m of view.legalMoves) {
         legalMap.set(m.to, m);
+        if (m.piece === 'k' && m.flags.includes('k')) {
+          castleRookSquares.add(m.color === 'w' ? 'h1' : 'h8');
+        } else if (m.piece === 'k' && m.flags.includes('q')) {
+          castleRookSquares.add(m.color === 'w' ? 'a1' : 'a8');
+        }
       }
     }
 
@@ -212,9 +225,12 @@ export class BoardRenderer {
 
         // Legal move indicators
         const move = legalMap.get(sq);
+        const isCastleRook = !move && castleRookSquares.has(sq);
         if (move) {
           const isCapture = Boolean(move.captured) || move.flags.includes('e');
           slot.indicator.className = isCapture ? 'capture-ring' : 'move-dot';
+        } else if (isCastleRook) {
+          slot.indicator.className = 'castle-ring';
         } else {
           slot.indicator.className = 'hidden';
         }
@@ -262,7 +278,9 @@ export class BoardRenderer {
               ? move.captured || move.flags.includes('e')
                 ? ', captura possível'
                 : ', movimento legal'
-              : '';
+              : isCastleRook
+                ? ', roque possível'
+                : '';
         slot.el.setAttribute('aria-label', `${sq}: ${pieceDesc}${suffix}`);
       }
     }
