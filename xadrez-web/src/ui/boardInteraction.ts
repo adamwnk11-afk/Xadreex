@@ -18,8 +18,9 @@ export interface InteractionCallbacks {
   onFocusChange: (square: Square) => void;
 }
 
-const DRAG_THRESHOLD_PX = 5;
-const TOUCH_OFFSET_Y = -28;
+const MOUSE_DRAG_THRESHOLD_PX = 5;
+const TOUCH_DRAG_THRESHOLD_PX = 10;
+const TOUCH_EDGE_TOLERANCE_RATIO = 0.35;
 
 /**
  * Unified Pointer Events drag-and-drop + click-to-move + keyboard navigation controller.
@@ -116,13 +117,13 @@ export class BoardInteraction {
     // Tapping a legal target when another piece is already selected executes click-to-move
     if (selected && selected !== sq && this.cb.isLegalTarget(selected, sq)) {
       e.preventDefault();
-      this.suppressClickUntil = performance.now() + 250;
+      this.suppressClickUntil = performance.now() + 500;
       this.cb.onAttemptMove(selected, sq, false);
       return;
     }
 
     if (!piece || piece.color !== turn) {
-      this.suppressClickUntil = performance.now() + 250;
+      this.suppressClickUntil = performance.now() + 500;
       this.cb.onSelect(null);
       return;
     }
@@ -147,9 +148,10 @@ export class BoardInteraction {
     this.cb.onSelect(sq);
   };
 
-  private getDragTargetPoint(clientX: number, clientY: number): { x: number; y: number } {
-    const offsetY = this.pointerType === 'touch' ? TOUCH_OFFSET_Y : 0;
-    return { x: clientX, y: clientY + offsetY };
+  private getTouchEdgeTolerancePx(): number {
+    return this.pointerType === 'touch'
+      ? Math.round(this.renderer.getSquareSizePx() * TOUCH_EDGE_TOLERANCE_RATIO)
+      : 0;
   }
 
   private onPointerMove = (e: PointerEvent): void => {
@@ -158,8 +160,10 @@ export class BoardInteraction {
 
     const dx = e.clientX - this.startX;
     const dy = e.clientY - this.startY;
+    const threshold =
+      this.pointerType === 'touch' ? TOUCH_DRAG_THRESHOLD_PX : MOUSE_DRAG_THRESHOLD_PX;
     if (!this.isDragging) {
-      if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+      if (Math.hypot(dx, dy) < threshold) return;
       this.isDragging = true;
       this.spawnGhost(this.sourcePiece, e.clientX, e.clientY);
       this.cb.onDragStateChange(this.sourceSquare, this.sourceSquare);
@@ -168,8 +172,12 @@ export class BoardInteraction {
     e.preventDefault();
     this.positionGhost(e.clientX, e.clientY);
 
-    const pt = this.getDragTargetPoint(e.clientX, e.clientY);
-    const overSquare = this.renderer.getSquareFromPoint(pt.x, pt.y, this.cb.isFlipped());
+    const overSquare = this.renderer.getSquareFromPoint(
+      e.clientX,
+      e.clientY,
+      this.cb.isFlipped(),
+      this.getTouchEdgeTolerancePx(),
+    );
     if (overSquare !== this.targetSquare) {
       this.targetSquare = overSquare;
       this.cb.onDragStateChange(this.sourceSquare, overSquare);
@@ -181,11 +189,9 @@ export class BoardInteraction {
     const from = this.sourceSquare;
     const wasDragging = this.isDragging;
     const wasSelected = this.wasSelectedOnDown;
-    const pt = wasDragging
-      ? this.getDragTargetPoint(e.clientX, e.clientY)
-      : { x: e.clientX, y: e.clientY };
+    const edgeTolerance = wasDragging ? this.getTouchEdgeTolerancePx() : 0;
     const dropSquare =
-      this.renderer.getSquareFromPoint(pt.x, pt.y, this.cb.isFlipped()) ??
+      this.renderer.getSquareFromPoint(e.clientX, e.clientY, this.cb.isFlipped(), edgeTolerance) ??
       this.targetSquare;
     const isIllegalOrReturn =
       wasDragging &&
@@ -197,7 +203,7 @@ export class BoardInteraction {
     }
 
     this.cleanupDrag();
-    this.suppressClickUntil = performance.now() + 250;
+    this.suppressClickUntil = performance.now() + 500;
 
     if (!from) return;
 
@@ -321,10 +327,10 @@ export class BoardInteraction {
   private positionGhost(clientX: number, clientY: number): void {
     if (!this.ghostEl) return;
     const size = parseFloat(this.ghostEl.style.width) || 64;
-    const offsetY = this.pointerType === 'touch' ? TOUCH_OFFSET_Y : 0;
+    const scale = this.pointerType === 'touch' ? 1.22 : 1.14;
     const x = clientX - size / 2;
-    const y = clientY - size / 2 + offsetY;
-    this.ghostEl.style.transform = `translate3d(${x}px, ${y}px, 0) scale(1.14)`;
+    const y = clientY - size / 2;
+    this.ghostEl.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
   }
 
   private animateSnapBack(from: Square, clientX: number, clientY: number): void {
@@ -339,9 +345,9 @@ export class BoardInteraction {
     if (!originRect) return;
 
     const size = parseFloat(this.ghostEl.style.width) || 64;
-    const offsetY = this.pointerType === 'touch' ? TOUCH_OFFSET_Y : 0;
+    const scale = this.pointerType === 'touch' ? 1.22 : 1.14;
     const startX = clientX - size / 2;
-    const startY = clientY - size / 2 + offsetY;
+    const startY = clientY - size / 2;
     const endX = originRect.left + originRect.width / 2 - size / 2;
     const endY = originRect.top + originRect.height / 2 - size / 2;
     if (Math.hypot(endX - startX, endY - startY) < 4) return;
@@ -349,7 +355,7 @@ export class BoardInteraction {
     const clone = this.ghostEl.cloneNode(true) as HTMLDivElement;
     clone.removeAttribute('id');
     clone.classList.add('drag-ghost-snap');
-    clone.style.transform = `translate3d(${startX}px, ${startY}px, 0) scale(1.14)`;
+    clone.style.transform = `translate3d(${startX}px, ${startY}px, 0) scale(${scale})`;
     document.body.appendChild(clone);
 
     if (typeof clone.animate !== 'function') {
@@ -359,7 +365,7 @@ export class BoardInteraction {
 
     const anim = clone.animate(
       [
-        { transform: `translate3d(${startX}px, ${startY}px, 0) scale(1.14)` },
+        { transform: `translate3d(${startX}px, ${startY}px, 0) scale(${scale})` },
         { transform: `translate3d(${endX}px, ${endY}px, 0) scale(1)` },
       ],
       {

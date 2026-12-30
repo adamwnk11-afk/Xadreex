@@ -357,7 +357,7 @@ async function executeMoveAttempt(from: Square, to: Square, viaDrag: boolean): P
     return;
   }
 
-  const legal = controller.getLegalMovesFrom(from).find((m) => m.to === to);
+  const legal = controller.findLegalMove(from, to);
   if (!legal) {
     soundService.play('illegal');
     selectedSquare = null;
@@ -383,7 +383,7 @@ async function executeMoveAttempt(from: Square, to: Square, viaDrag: boolean): P
     promotion = picked;
   }
 
-  commitMove(from, to, promotion, viaDrag);
+  commitMove(legal.from, legal.to, promotion, viaDrag);
 }
 
 function buildMoveAnimationFromRecord(
@@ -549,7 +549,7 @@ const interaction = new BoardInteraction(boardEl, renderer, {
   },
   getPieceStyle: () => settings.pieceStyle,
   getSelected: () => selectedSquare,
-  isLegalTarget: (from, to) => controller.getLegalMovesFrom(from).some((m) => m.to === to),
+  isLegalTarget: (from, to) => controller.findLegalMove(from, to) !== null,
   areAnimationsEnabled: () => settings.animations,
   onSelect: (sq) => {
     if (!sq) {

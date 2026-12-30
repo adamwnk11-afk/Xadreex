@@ -65,6 +65,41 @@ describe('ChessController — Regras oficiais do xadrez', () => {
     expect(blocked.makeMove('e1', 'c1')?.record.san).toBe('O-O-O');
   });
 
+  it('permite roque clicando/arrastando o rei na própria torre e rejeita quando ilegal', () => {
+    // Roque pequeno e grande via torre para brancas e pretas
+    const whiteShort = new ChessController('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1');
+    expect(whiteShort.findLegalMove('e1', 'h1')?.to).toBe('g1');
+    expect(whiteShort.makeMove('e1', 'h1')?.record.san).toBe('O-O');
+    expect(whiteShort.findLegalMove('e8', 'a8')?.to).toBe('c8');
+    expect(whiteShort.makeMove('e8', 'a8')?.record.san).toBe('O-O-O');
+
+    const whiteLong = new ChessController('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1');
+    expect(whiteLong.findLegalMove('e1', 'a1')?.to).toBe('c1');
+    expect(whiteLong.makeMove('e1', 'a1')?.record.san).toBe('O-O-O');
+    expect(whiteLong.findLegalMove('e8', 'h8')?.to).toBe('g8');
+    expect(whiteLong.makeMove('e8', 'h8')?.record.san).toBe('O-O');
+
+    // Rejeita roque pela torre quando rei está em xeque
+    const inCheck = new ChessController('4k3/8/8/8/8/8/4r3/R3K2R w KQ - 0 1');
+    expect(inCheck.findLegalMove('e1', 'h1')).toBeNull();
+    expect(inCheck.makeMove('e1', 'a1')).toBeNull();
+
+    // Rejeita roque pela torre quando passagem está atacada
+    const attackedPath = new ChessController('4k3/8/8/8/8/3b4/8/R3K2R w KQ - 0 1');
+    expect(attackedPath.findLegalMove('e1', 'h1')).toBeNull();
+    expect(attackedPath.makeMove('e1', 'h1')).toBeNull();
+
+    // Rejeita roque pela torre quando há peça bloqueando o caminho
+    const blockedPath = new ChessController('4k3/8/8/8/8/8/8/R3K1NR w KQ - 0 1');
+    expect(blockedPath.findLegalMove('e1', 'h1')).toBeNull();
+    expect(blockedPath.makeMove('e1', 'h1')).toBeNull();
+
+    // Rejeita roque pela torre quando direitos de roque foram perdidos
+    const noRights = new ChessController('4k3/8/8/8/8/8/8/R3K2R w - - 0 1');
+    expect(noRights.findLegalMove('e1', 'h1')).toBeNull();
+    expect(noRights.findLegalMove('e1', 'a1')).toBeNull();
+  });
+
   it('implementa en passant e respeita pino horizontal', () => {
     const ctrl = new ChessController();
     ctrl.makeMove('e2', 'e4');
